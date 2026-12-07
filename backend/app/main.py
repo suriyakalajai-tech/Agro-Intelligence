@@ -9,7 +9,7 @@ from app.algorithms.forecast import run_forecast
 from app.algorithms.market import cluster_markets
 from app.algorithms.routes import shortest_route, NODES
 from app.reporting import DataValidationError, build_market_report, parse_market_csv, render_market_pdf
-from app.data_sources import DATA_SOURCES, world_bank_indicator, historical_weather, nasa_power_daily
+from app.data_sources import DATA_SOURCES, world_bank_indicator, historical_weather, nasa_power_daily, faostat_crop_production
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "markets.csv"
@@ -198,3 +198,19 @@ def nasa_power_data(latitude: float = Query(..., ge=-90, le=90),
         raise HTTPException(422, str(exc))
     except Exception as exc:
         raise HTTPException(502, f"NASA POWER provider unavailable: {exc}")
+
+
+@app.get("/api/data/faostat/production")
+def faostat_production_data(area_code: str = Query("5000"),
+                            item_code: str = Query("27"),
+                            element_code: str = Query("5510"),
+                            start_year: int = Query(2000, ge=1961),
+                            end_year: int = Query(2026, ge=1961),
+                            limit: int = Query(1000, ge=1, le=10000)):
+    try:
+        return faostat_crop_production(area_code, item_code, start_year=start_year,
+            end_year=end_year, element_code=element_code, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"FAOSTAT provider unavailable: {exc}")
