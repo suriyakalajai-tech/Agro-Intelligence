@@ -1,0 +1,17 @@
+market_id,country,region,city,crop,latitude,longitude,supply_tonnes,demand_tonnes,price_usd_tonne,quality,source
+M001,India,South Asia,Chennai,Rice,13.0827,80.2707,8200,9600,410,demo,Illustrative demo dataset
+M002,India,South Asia,Hyderabad,Rice,17.3850,78.4867,10800,9100,395,demo,Illustrative demo dataset
+M003,India,South Asia,Bengaluru,Maize,12.9716,77.5946,7600,8800,230,demo,Illustrative demo dataset
+M004,Thailand,Southeast Asia,Bangkok,Rice,13.7563,100.5018,15500,13200,375,demo,Illustrative demo dataset
+M005,Vietnam,Southeast Asia,Ho Chi Minh City,Rice,10.8231,106.6297,17400,14900,360,demo,Illustrative demo dataset
+M006,United States,North America,Chicago,Maize,41.8781,-87.6298,21000,18500,190,demo,Illustrative demo dataset
+M007,United States,North America,Kansas City,Wheat,39.0997,-94.5786,18800,20500,255,demo,Illustrative demo dataset
+M008,France,Europe,Paris,Wheat,48.8566,2.3522,14200,15300,280,demo,Illustrative demo dataset
+M009,Germany,Europe,Hamburg,Wheat,53.5511,9.9937,12600,11800,292,demo,Illustrative demo dataset
+M010,Brazil,South America,Sao Paulo,Maize,-23.5505,-46.6333,19800,17200,205,demo,Illustrative demo dataset
+M011,Argentina,South America,Buenos Aires,Wheat,-34.6037,-58.3816,16500,14900,245,demo,Illustrative demo dataset
+M012,Australia,Oceania,Sydney,Wheat,-33.8688,151.2093,11200,12800,310,demo,Illustrative demo dataset
+M013,Kenya,Africa,Nairobi,Maize,-1.2921,36.8219,6800,8400,275,demo,Illustrative demo dataset
+M014,Egypt,Africa,Cairo,Rice,30.0444,31.2357,9300,10100,390,demo,Illustrative demo dataset
+M015,Japan,East Asia,Tokyo,Rice,35.6762,139.6503,8900,11900,520,demo,Illustrative demo dataset
+M016,Indonesia,Southeast Asia,Jakarta,Rice,-6.2088,106.8456,13700,15100,385,demo,Illustrative demo dataset
