@@ -234,3 +234,70 @@ def faostat_forecast(area_code: str = Query("5000"),
         raise HTTPException(422, str(exc))
     except Exception as exc:
         raise HTTPException(502, f"FAOSTAT forecasting unavailable: {exc}")
+
+
+class IntegratedAnalysisRequest(BaseModel):
+    markets: list[dict] = Field(min_length=2, max_length=500)
+    source: str
+    target: str
+    cluster_mode: str = Field(default="market", pattern="^(geographic|market)$")
+    cluster_eps: float = Field(default=0.9, gt=0, le=5)
+    min_samples: int = Field(default=2, ge=2, le=10)
+    quantity_tonnes: float = Field(default=0, ge=0, le=100000000)
+    selling_price_per_tonne: float = Field(default=0, ge=0, le=100000000)
+    production_cost_per_tonne: float = Field(default=0, ge=0, le=100000000)
+    logistics_cost_total: float = Field(default=0, ge=0, le=1000000000000)
+
+
+@app.post("/api/workflow/integrated-analysis")
+def integrated_analysis(req: IntegratedAnalysisRequest):
+    """Run market clustering, supply-gap analysis, route optimization and optional margin calculation.
+
+    Market inputs must come from a validated real dataset or be explicitly labelled demo.
+    """
+    required = {"market_id", "latitude", "longitude", "supply_tonnes", "demand_tonnes", "price_usd_tonne"}
+    normalized = []
+    try:
+        for item in req.markets:
+            missing = required - set(item)
+            if missing:
+                raise ValueError(f"Market record missing fields: {', '.join(sorted(missing))}")
+            row = dict(item)
+            for key in ("latitude", "longitude", "supply_tonnes", "demand_tonnes", "price_usd_tonne"):
+                row[key] = float(row[key])
+                if not __import__("math").isfinite(row[key]):
+                    raise ValueError(f"{key} must be finite.")
+            if not -90 <= row["latitude"] <= 90 or not -180 <= row["longitude"] <= 180:
+                raise ValueError("Market coordinates are outside geographic bounds.")
+            if row["supply_tonnes"] < 0 or row["demand_tonnes"] < 0 or row["price_usd_tonne"] < 0:
+                raise ValueError("Supply, demand and price cannot be negative.")
+            normalized.append(row)
+        clustered = cluster_markets(normalized, req.cluster_mode, req.cluster_eps, req.min_samples)
+        surplus = sorted(
+            [{"market_id": r["market_id"], "surplus_tonnes": round(r["supply_tonnes"]-r["demand_tonnes"], 2)}
+             for r in normalized if r["supply_tonnes"] > r["demand_tonnes"]],
+            key=lambda x: x["surplus_tonnes"], reverse=True)
+        shortages = sorted(
+            [{"market_id": r["market_id"], "shortage_tonnes": round(r["demand_tonnes"]-r["supply_tonnes"], 2)}
+             for r in normalized if r["demand_tonnes"] > r["supply_tonnes"]],
+            key=lambda x: x["shortage_tonnes"], reverse=True)
+        route_result = shortest_route(req.source, req.target, "distance")
+        profitability_result = None
+        if req.quantity_tonnes > 0:
+            revenue = req.quantity_tonnes * req.selling_price_per_tonne
+            cost = req.quantity_tonnes * req.production_cost_per_tonne + req.logistics_cost_total
+            profitability_result = {
+                "currency": "USD", "revenue": round(revenue, 2),
+                "total_cost": round(cost, 2), "estimated_profit": round(revenue-cost, 2),
+                "margin_percent": round((revenue-cost)/revenue*100, 2) if revenue else None,
+                "quality": "USER-SUPPLIED ASSUMPTIONS — NOT A VERIFIED MARKET QUOTE",
+            }
+        return {
+            "workflow": ["validated_market_input", "DBSCAN_market_clusters",
+                         "supply_surplus_shortage", "Dijkstra_route", "optional_profitability"],
+            "clusters": clustered, "surplus_markets": surplus, "shortage_markets": shortages,
+            "route": route_result, "profitability": profitability_result,
+            "quality": "INPUT-DEPENDENT; route graph remains illustrative; do not interpret demo inputs as live market intelligence",
+        }
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
