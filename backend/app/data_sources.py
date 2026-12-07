@@ -38,7 +38,7 @@ DATA_SOURCES = [
         "access": "Public API; no key for standard requests",
         "url": "https://power.larc.nasa.gov/docs/services/api/",
         "licence": "NASA data generally open; retain dataset attribution and check product notices",
-        "status": "Catalogue entry; adapter planned",
+        "status": "No-key daily point API adapter available",
     },
     {
         "id": "faostat", "name": "FAOSTAT",
@@ -166,4 +166,41 @@ def historical_weather(latitude: float, longitude: float, start_date: str, end_d
         "items": rows,
         "quality": "HISTORICAL WEATHER OBSERVATIONS / REANALYSIS — NOT A CROP YIELD MEASUREMENT",
         "attribution": "Open-Meteo; CC BY 4.0; attribution required",
+    }
+
+
+def nasa_power_daily(latitude: float, longitude: float, start_date: str, end_date: str,
+                     parameters: str = "T2M,PRECTOTCORR") -> dict:
+    """Fetch daily NASA POWER agroclimatology variables for one global coordinate."""
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        raise ValueError("Latitude/longitude outside valid geographic bounds.")
+    start = date.fromisoformat(start_date)
+    end = date.fromisoformat(end_date)
+    if end < start or (end - start).days > 3660 or end > date.today():
+        raise ValueError("Date range must be ordered, not future-dated, and at most 10 years.")
+    allowed = {"T2M", "T2M_MAX", "T2M_MIN", "PRECTOTCORR", "RH2M", "ALLSKY_SFC_SW_DWN"}
+    selected = [part.strip().upper() for part in parameters.split(",") if part.strip()]
+    if not selected or len(selected) > 6 or any(item not in allowed for item in selected):
+        raise ValueError("Choose up to 6 supported NASA POWER parameters.")
+    query = urlencode({
+        "parameters": ",".join(selected), "community": "AG",
+        "longitude": longitude, "latitude": latitude,
+        "start": start.strftime("%Y%m%d"), "end": end.strftime("%Y%m%d"),
+        "format": "JSON",
+    })
+    url = f"https://power.larc.nasa.gov/api/temporal/daily/point?{query}"
+    payload = _get_json(url)
+    values = ((payload.get("properties") or {}).get("parameter") or {})
+    dates = sorted({day for series in values.values() for day in series})
+    rows = [{
+        "date": datetime.strptime(day, "%Y%m%d").date().isoformat(),
+        **{name: values.get(name, {}).get(day) for name in selected},
+    } for day in dates]
+    return {
+        "source": "NASA POWER", "source_url": url,
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "coordinates": {"latitude": latitude, "longitude": longitude},
+        "community": "AG", "parameters": selected, "items": rows,
+        "quality": "NASA POWER DAILY AGROCLIMATOLOGY DATA — NOT A CROP YIELD OR MARKET PRICE",
+        "attribution": "NASA POWER; cite the selected parameter products and documentation",
     }
