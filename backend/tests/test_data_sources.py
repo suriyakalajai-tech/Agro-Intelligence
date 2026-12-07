@@ -14,9 +14,9 @@ class PublicDataAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             world_bank_indicator("bad indicator", start_year=2000, end_year=2020)
 
-    def test_world_bank_rejects_too_wide_year_range(self):
+    def test_world_bank_rejects_reversed_year_range(self):
         with self.assertRaises(ValueError):
-            world_bank_indicator("SP.POP.TOTL", start_year=1960, end_year=date.today().year)
+            world_bank_indicator("SP.POP.TOTL", start_year=2020, end_year=2000)
 
     def test_weather_rejects_invalid_coordinates(self):
         with self.assertRaises(ValueError):
