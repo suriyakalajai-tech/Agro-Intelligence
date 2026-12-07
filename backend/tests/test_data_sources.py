@@ -1,6 +1,7 @@
 import unittest
 from datetime import date, timedelta
-from app.data_sources import DATA_SOURCES, world_bank_indicator, historical_weather
+from app.data_sources import DATA_SOURCES, world_bank_indicator, historical_weather, nasa_power_daily
+from unittest.mock import patch
 
 
 class PublicDataAdapterTests(unittest.TestCase):
@@ -26,6 +27,21 @@ class PublicDataAdapterTests(unittest.TestCase):
         future = (date.today() + timedelta(days=1)).isoformat()
         with self.assertRaises(ValueError):
             historical_weather(0, 0, future, future)
+
+
+    @patch("app.data_sources._get_json")
+    def test_nasa_power_normalizes_daily_series(self, mocked):
+        mocked.return_value = {"properties": {"parameter": {
+            "T2M": {"20200101": 24.5}, "PRECTOTCORR": {"20200101": 2.1}
+        }}}
+        result = nasa_power_daily(13.08, 80.27, "2020-01-01", "2020-01-02")
+        self.assertEqual(result["items"][0]["T2M"], 24.5)
+        self.assertEqual(result["items"][0]["PRECTOTCORR"], 2.1)
+        self.assertIn("NASA POWER", result["source"])
+
+    def test_nasa_power_rejects_unsupported_parameter(self):
+        with self.assertRaises(ValueError):
+            nasa_power_daily(0, 0, "2020-01-01", "2020-01-02", "UNKNOWN")
 
 
 if __name__ == "__main__":
