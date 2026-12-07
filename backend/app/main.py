@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, RedirectResponse
 from pydantic import BaseModel, Field
-from app.algorithms.forecast import run_forecast, run_forecast_from_records
+from app.algorithms.forecast import run_forecast, run_forecast_from_records, run_lstm_forecast_from_records
 from app.algorithms.market import cluster_markets
 from app.algorithms.routes import shortest_route, NODES
 from app.reporting import DataValidationError, build_market_report, parse_market_csv, render_market_pdf
@@ -301,3 +301,23 @@ def integrated_analysis(req: IntegratedAnalysisRequest):
         }
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+
+
+@app.get("/api/forecast/faostat/lstm")
+def faostat_lstm_forecast(area_code: str = Query("5000"),
+                          item_code: str = Query("27"),
+                          element_code: str = Query("5510"),
+                          start_year: int = Query(1990, ge=1961),
+                          end_year: int = Query(2026, ge=1961),
+                          horizon: int = Query(5, ge=1, le=10)):
+    try:
+        dataset = faostat_crop_production(area_code, item_code, start_year=start_year,
+            end_year=end_year, element_code=element_code, limit=10000)
+        result = run_lstm_forecast_from_records(dataset["items"], horizon)
+        result["dataset"] = {"source": dataset["source"], "source_url": dataset["source_url"],
+            "retrieved_at": dataset["retrieved_at"], "filters": dataset["filters"]}
+        return result
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"FAOSTAT LSTM forecasting unavailable: {exc}")
