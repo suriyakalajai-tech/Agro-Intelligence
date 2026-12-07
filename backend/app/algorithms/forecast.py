@@ -151,7 +151,7 @@ def run_lstm_forecast_from_records(records: list[dict], horizon: int = 5):
         for seq, target in train_pairs:
             pred, cache = forward(seq)
             dy = 2.0 * (pred - target)
-            dV = dy * np.tanh(cache[-1][6])
+            dV = dy * cache[-1][3] * np.tanh(cache[-1][6])
             dbo_grad = dy
             dh_next = V * dy
             dc_next = np.zeros(hidden)
