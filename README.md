@@ -42,3 +42,19 @@ Each imported dataset should retain source, retrieval date, geographic coverage,
 
 ## Deploy
 Use the included `render.yaml` Blueprint to create a FastAPI web service and Vite static site on Render. The API health endpoint is `/health`.
+
+
+## Open-data catalogue and no-key provider APIs
+
+The backend exposes:
+- `GET /api/data/sources` — catalogue of source coverage, access requirements, source links, licence notes and implementation status.
+- `GET /api/data/world-bank/{indicator}?country=all&start_year=2015&end_year=2024` — public World Bank indicator observations without an API key.
+- `GET /api/data/weather?latitude=13.08&longitude=80.27&start_date=2020-01-01&end_date=2020-12-31` — Open-Meteo historical daily mean temperature and precipitation for a coordinate and date range.
+
+Provider responses include retrieval/source metadata and quality warnings. They are not merged into the illustrative market dataset automatically. The catalogue also records FAOSTAT, NASA POWER, USDA PSD, UN Comtrade, OpenStreetMap and AGMARKNET, but a catalogue entry does not mean that a full ingestion adapter has been implemented.
+
+## Free-hosting and access constraints
+
+The initial design avoids API keys wherever practical. World Bank and Open-Meteo adapters are implemented as public no-key reads. USDA PSD, some UN Comtrade use cases and some government datasets can require registration, credentials or rate-limited access; those are not silently represented as no-key integrations.
+
+Render free web services have ephemeral local filesystems and limited resources. The current app does not yet have durable multi-user database persistence or automated scheduled bulk ingestion. A persistent database or durable storage provider may require a separate account and may exceed a strict zero-cost hosting target. No credentials should be committed to this repository.
