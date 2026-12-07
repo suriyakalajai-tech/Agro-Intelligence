@@ -3,7 +3,7 @@ from app.reporting import DataValidationError, build_market_report, validate_mar
 
 SAMPLE = [
     {"market_id":"M1","country":"India","region":"South Asia","city":"Chennai","crop":"Rice","latitude":"13.08","longitude":"80.27","supply_tonnes":"100","demand_tonnes":"120","price_usd_tonne":"400"},
-    {"market_id":"M2","country":"India","region":"South Asia","city":"Chennai","crop":"Rice","latitude":"13.08","longitude":"80.27","supply_tonnes":"100","demand_tonnes":"120","price_usd_tonne":"400"},
+    {"market_id":"M1","country":"India","region":"South Asia","city":"Chennai","crop":"Rice","latitude":"13.08","longitude":"80.27","supply_tonnes":"100","demand_tonnes":"120","price_usd_tonne":"400"},
 ]
 
 class ReportingTests(unittest.TestCase):
