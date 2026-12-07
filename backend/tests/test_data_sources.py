@@ -53,6 +53,7 @@ class PublicDataAdapterTests(unittest.TestCase):
         result = faostat_crop_production("356", "27", start_year=2018, end_year=2022)
         self.assertEqual(result["items"][0]["area"], "India")
         self.assertEqual(result["items"][0]["value"], 120000)
+        self.assertIn("year=2018%2C2019%2C2020%2C2021%2C2022", mocked.call_args.args[0])
 
     def test_faostat_rejects_non_numeric_codes(self):
         with self.assertRaises(ValueError):
