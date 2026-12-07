@@ -9,7 +9,7 @@ from app.algorithms.forecast import run_forecast
 from app.algorithms.market import cluster_markets
 from app.algorithms.routes import shortest_route, NODES
 from app.reporting import DataValidationError, build_market_report, parse_market_csv, render_market_pdf
-from app.data_sources import DATA_SOURCES, world_bank_indicator, historical_weather
+from app.data_sources import DATA_SOURCES, world_bank_indicator, historical_weather, nasa_power_daily
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "markets.csv"
@@ -185,3 +185,16 @@ def export_markets():
     writer=csv.DictWriter(output,fieldnames=rows[0].keys()); writer.writeheader(); writer.writerows(rows)
     output.seek(0)
     return StreamingResponse(iter([output.getvalue()]),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=agro-demo-markets.csv"})
+
+
+@app.get("/api/data/nasa-power")
+def nasa_power_data(latitude: float = Query(..., ge=-90, le=90),
+                    longitude: float = Query(..., ge=-180, le=180),
+                    start_date: str = Query(...), end_date: str = Query(...),
+                    parameters: str = Query("T2M,PRECTOTCORR")):
+    try:
+        return nasa_power_daily(latitude, longitude, start_date, end_date, parameters)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"NASA POWER provider unavailable: {exc}")
