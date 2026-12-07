@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from app.algorithms.forecast import run_forecast
 from app.algorithms.market import cluster_markets
 from app.algorithms.routes import shortest_route, NODES
+from app.reporting import DataValidationError, build_market_report, parse_market_csv, render_market_pdf
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "markets.csv"
@@ -71,6 +72,52 @@ def route(req: RouteRequest):
 @app.get("/api/route/nodes")
 def route_nodes():
     return {"nodes":[{"name":n,"latitude":p[0],"longitude":p[1]} for n,p in NODES.items()]}
+
+
+@app.post("/api/data/validate")
+async def validate_uploaded_data(request):
+    raw = await request.body()
+    try:
+        result = parse_market_csv(raw)
+    except DataValidationError as exc:
+        raise HTTPException(422, {"valid": False, "errors": exc.errors})
+    return {"valid": not result["errors"], "row_count": result["row_count"],
+            "duplicate_count": result["duplicate_count"], "warnings": result["warnings"],
+            "errors": result["errors"], "preview": result["records"][:10],
+            "quality": "USER-SUPPLIED — VALIDATED"}
+
+
+@app.post("/api/reports/markets")
+def market_report(payload: dict | None = None):
+    payload = payload or {}
+    rows = load_markets()
+    try:
+        report = build_market_report(rows, start_date=payload.get("start_date"),
+            end_date=payload.get("end_date"), filters=payload.get("filters", {}),
+            source="Bundled illustrative demo dataset", status=payload.get("status", "DRAFT"),
+            organization=payload.get("organization", "AGRO Intelligence"),
+            confidentiality=payload.get("confidentiality", "INTERNAL USE ONLY"))
+        return report
+    except DataValidationError as exc:
+        raise HTTPException(422, {"valid": False, "errors": exc.errors})
+
+
+@app.post("/api/reports/markets.pdf")
+def market_report_pdf(payload: dict | None = None):
+    payload = payload or {}
+    rows = load_markets()
+    try:
+        report = build_market_report(rows, start_date=payload.get("start_date"),
+            end_date=payload.get("end_date"), filters=payload.get("filters", {}),
+            source="Bundled illustrative demo dataset", status=payload.get("status", "DRAFT"),
+            organization=payload.get("organization", "AGRO Intelligence"),
+            confidentiality=payload.get("confidentiality", "INTERNAL USE ONLY"))
+        pdf = render_market_pdf(report)
+        return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf",
+            headers={"Content-Disposition": 'attachment; filename="agro-market-report.pdf"'})
+    except DataValidationError as exc:
+        raise HTTPException(422, {"valid": False, "errors": exc.errors})
+
 
 @app.get("/api/export/markets.csv")
 def export_markets():
