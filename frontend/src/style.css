@@ -186,3 +186,13 @@ th{font-size:11px;padding:13px}
  .footer{align-items:flex-start;gap:9px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+
+.report-builder,.upload-panel{margin-bottom:20px}
+.report-builder-actions,.upload-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.report-builder-actions [role=status],.upload-row [role=status]{font-size:13px;color:var(--muted)}
+.report-note{font-size:12px;line-height:1.6;color:var(--muted);margin-top:13px}
+.upload-row input[type=file]{max-width:100%;font-size:13px}
+.upload-valid{color:#23794e!important}
+.upload-invalid{color:#b54b42!important}
+.report-builder .button:disabled{opacity:.6;cursor:wait}
