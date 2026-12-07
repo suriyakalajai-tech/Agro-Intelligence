@@ -59,6 +59,32 @@ def clusters(mode: str = "geographic", eps: float = Query(.9,gt=0,le=5), min_sam
         for k in ("latitude","longitude","supply_tonnes","demand_tonnes","price_usd_tonne"): r[k]=float(r[k])
     return {"items":cluster_markets(rows,mode,eps,min_samples),"mode":mode,"quality":"DEMO DATA"}
 
+class ProfitRequest(BaseModel):
+    quantity_tonnes: float = Field(gt=0, le=100000000)
+    selling_price_per_tonne: float = Field(ge=0, le=100000000)
+    production_cost_per_tonne: float = Field(ge=0, le=100000000)
+    logistics_cost_total: float = Field(ge=0, le=1000000000000)
+    other_cost_total: float = Field(default=0, ge=0, le=1000000000000)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+
+
+@app.post("/api/profitability")
+def profitability(req: ProfitRequest):
+    revenue = req.quantity_tonnes * req.selling_price_per_tonne
+    production_cost = req.quantity_tonnes * req.production_cost_per_tonne
+    total_cost = production_cost + req.logistics_cost_total + req.other_cost_total
+    profit = revenue - total_cost
+    return {
+        "currency": req.currency.upper(), "quantity_tonnes": req.quantity_tonnes,
+        "revenue": round(revenue, 2), "production_cost": round(production_cost, 2),
+        "logistics_cost": round(req.logistics_cost_total, 2),
+        "other_cost": round(req.other_cost_total, 2), "total_cost": round(total_cost, 2),
+        "estimated_profit": round(profit, 2),
+        "margin_percent": round((profit / revenue) * 100, 2) if revenue else None,
+        "quality": "USER-ENTERED ASSUMPTIONS — NOT A MARKET QUOTE"
+    }
+
+
 class RouteRequest(BaseModel):
     source: str
     target: str
