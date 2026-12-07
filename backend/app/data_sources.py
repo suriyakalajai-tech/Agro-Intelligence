@@ -221,9 +221,9 @@ def faostat_crop_production(area_code: str = "5000", item_code: str = "27", *,
     if not (1 <= limit <= 10000):
         raise ValueError("limit must be between 1 and 10000.")
     query = urlencode({
-        "area_code": area_code, "item_code": item_code.strip(),
-        "element_code": element_code, "year": ",".join(str(year) for year in range(start_year, end_year + 1)),
-        "output_type": "objects", "show_codes": "true",
+        "area": area_code, "item": item_code.strip(),
+        "element": element_code, "year": ",".join(str(year) for year in range(start_year, end_year + 1)),
+        "output_type": "objects", "show_codes": "true", "show_flags": "true",
     })
     url = f"https://fenixservices.fao.org/faostat/api/v1/en/data/QCL?{query}"
     payload = _get_json(url)
