@@ -1,5 +1,5 @@
 import unittest
-from app.reporting import DataValidationError, build_market_report, validate_market_records
+from app.reporting import DataValidationError, build_market_report, validate_market_records, render_market_pdf
 
 SAMPLE = [
     {"market_id":"M1","country":"India","region":"South Asia","city":"Chennai","crop":"Rice","latitude":"13.08","longitude":"80.27","supply_tonnes":"100","demand_tonnes":"120","price_usd_tonne":"400"},
@@ -27,6 +27,16 @@ class ReportingTests(unittest.TestCase):
         report = build_market_report([])
         self.assertEqual(report["detail_table"], [])
         self.assertIn("No activity recorded", report["executive_summary"][0])
+
+    def test_rejects_inconsistent_date_format(self):
+        with self.assertRaises(DataValidationError):
+            build_market_report([SAMPLE[0]], start_date="2026-12-07")
+
+    def test_pdf_is_generated(self):
+        report = build_market_report([SAMPLE[0]])
+        pdf = render_market_pdf(report)
+        self.assertTrue(pdf.startswith(b"%PDF"))
+
 
 if __name__ == "__main__":
     unittest.main()
