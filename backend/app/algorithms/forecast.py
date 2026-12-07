@@ -92,3 +92,108 @@ def run_forecast_from_records(records: list[dict], horizon: int = 5):
         "quality": "TRAINED ON REAL FAOSTAT OBSERVATIONS",
         "limitations": "Annual country-level series; forecast is an analytical estimate, not an official FAO projection.",
     }
+
+
+def run_lstm_forecast_from_records(records: list[dict], horizon: int = 5):
+    """Small NumPy LSTM trained on annual observations; no TensorFlow/PyTorch dependency."""
+    if not 1 <= horizon <= 10:
+        raise ValueError("horizon must be between 1 and 10.")
+    clean = []
+    for row in records:
+        try:
+            year, value = int(row.get("year")), float(row.get("value"))
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(value) and value >= 0:
+            clean.append((year, value))
+    series = sorted({year: value for year, value in clean}.items())
+    if len(series) < 12:
+        raise ValueError("LSTM requires at least 12 distinct annual observations.")
+    years = np.array([p[0] for p in series], dtype=int)
+    raw = np.array([p[1] for p in series], dtype=float)
+    scale = max(float(np.std(raw)), 1.0)
+    mean = float(np.mean(raw))
+    values = (raw - mean) / scale
+    window, hidden = 5, 8
+    rng = np.random.default_rng(41)
+    W = rng.normal(0, .12, (4 * hidden, hidden + 1))
+    b = np.zeros(4 * hidden)
+    V = rng.normal(0, .12, hidden)
+    bo = 0.0
+
+    def sigmoid(z):
+        return 1.0 / (1.0 + np.exp(-np.clip(z, -35, 35)))
+
+    def forward(seq):
+        h = np.zeros(hidden); cell = np.zeros(hidden); cache = []
+        for x in seq:
+            joined = np.concatenate([h, [x]])
+            gates = W @ joined + b
+            ii, ff, oo, gg = np.split(gates, 4)
+            ii, ff, oo, gg = sigmoid(ii), sigmoid(ff), sigmoid(oo), np.tanh(gg)
+            prev_cell = cell.copy()
+            cell = ff * cell + ii * gg
+            prev_h = h.copy()
+            h = oo * np.tanh(cell)
+            cache.append((joined, ii, ff, oo, gg, prev_cell, cell.copy(), prev_h))
+        return float(V @ h + bo), cache
+
+    split = max(window + 2, int(len(values) * .8))
+    if split >= len(values):
+        split = len(values) - 1
+    train_pairs = [(values[i-window:i], values[i]) for i in range(window, split)]
+    test_pairs = [(values[i-window:i], values[i]) for i in range(split, len(values))]
+    if len(train_pairs) < 3 or not test_pairs:
+        raise ValueError("Not enough observations for a chronological LSTM evaluation.")
+
+    learning_rate = .012
+    for _ in range(100):
+        for seq, target in train_pairs:
+            pred, cache = forward(seq)
+            dy = 2.0 * (pred - target)
+            dV = dy * np.tanh(cache[-1][6])
+            dbo_grad = dy
+            dh_next = V * dy
+            dc_next = np.zeros(hidden)
+            dW = np.zeros_like(W); db = np.zeros_like(b)
+            for joined, ii, ff, oo, gg, prev_cell, cell, prev_h in reversed(cache):
+                tanh_cell = np.tanh(cell)
+                do = dh_next * tanh_cell
+                dc = dc_next + dh_next * oo * (1 - tanh_cell ** 2)
+                df = dc * prev_cell
+                di = dc * gg
+                dg = dc * ii
+                dz = np.concatenate([
+                    di * ii * (1 - ii), df * ff * (1 - ff),
+                    do * oo * (1 - oo), dg * (1 - gg ** 2)
+                ])
+                dW += np.outer(dz, joined); db += dz
+                dh_next = W[:, :hidden].T @ dz
+                dc_next = dc * ff
+            np.clip(dW, -2, 2, out=dW); np.clip(db, -2, 2, out=db)
+            np.clip(dV, -2, 2, out=dV)
+            W -= learning_rate * dW; b -= learning_rate * db
+            V -= learning_rate * dV; bo -= learning_rate * dbo_grad
+
+    errors = []
+    for seq, target in test_pairs:
+        pred, _ = forward(seq)
+        errors.append((pred * scale + mean, target * scale + mean))
+    mae = float(np.mean([abs(a-b) for a,b in errors]))
+    rmse = float(np.sqrt(np.mean([(a-b)**2 for a,b in errors])))
+    history = list(values)
+    forecast = []
+    for step in range(horizon):
+        pred, _ = forward(history[-window:])
+        estimate = max(0.0, pred * scale + mean)
+        history.append((estimate - mean) / scale)
+        forecast.append({"year": int(years[-1]) + step + 1, "value": round(estimate, 3)})
+    return {
+        "model": "LSTM (NumPy)", "target": "FAOSTAT crop production",
+        "unit": records[0].get("unit") or "provider unit",
+        "history": [{"year": int(y), "value": round(float(v), 3)} for y,v in series],
+        "forecast": forecast, "metrics": {"mae": round(mae, 3), "rmse": round(rmse, 3)},
+        "evaluation": "Chronological holdout; one-step historical validation",
+        "quality": "TRAINED ON REAL FAOSTAT OBSERVATIONS",
+        "limitations": "Compact single-layer LSTM trained on annual country-level data; results depend on sample length and quality.",
+    }
