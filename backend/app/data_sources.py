@@ -47,7 +47,7 @@ DATA_SOURCES = [
         "access": "Public bulk downloads; no key for downloads",
         "url": "https://www.fao.org/faostat/en/#data",
         "licence": "FAO terms and dataset-specific notices apply",
-        "status": "Catalogue entry; bulk ingestion planned",
+        "status": "No-key FAOSTAT production API adapter available",
     },
     {
         "id": "usda_psd", "name": "USDA Production, Supply and Distribution",
@@ -203,4 +203,52 @@ def nasa_power_daily(latitude: float, longitude: float, start_date: str, end_dat
         "community": "AG", "parameters": selected, "items": rows,
         "quality": "NASA POWER DAILY AGROCLIMATOLOGY DATA — NOT A CROP YIELD OR MARKET PRICE",
         "attribution": "NASA POWER; cite the selected parameter products and documentation",
+    }
+
+
+def faostat_crop_production(area_code: str = "5000", item_code: str = " rice ", *,
+                            start_year: int = 2000, end_year: int | None = None,
+                            element_code: str = "5510", limit: int = 1000) -> dict:
+    """Fetch FAOSTAT QCL crop production observations using its public API.
+
+    area_code/item_code/element_code are FAOSTAT codes, not free-text names.
+    """
+    end_year = end_year or date.today().year
+    if not area_code.isdigit() or not item_code.strip().isdigit() or not element_code.isdigit():
+        raise ValueError("FAOSTAT area, item and element must be numeric FAOSTAT codes.")
+    if not (1961 <= start_year <= end_year <= date.today().year) or end_year - start_year > 60:
+        raise ValueError("FAOSTAT year range must be valid and no longer than 60 years.")
+    if not (1 <= limit <= 10000):
+        raise ValueError("limit must be between 1 and 10000.")
+    query = urlencode({
+        "area_code": area_code, "item_code": item_code.strip(),
+        "element_code": element_code, "year": f"{start_year},{end_year}",
+        "output_type": "objects", "show_codes": "true",
+    })
+    url = f"https://fenixservices.fao.org/faostat/api/v1/en/data/QCL?{query}"
+    payload = _get_json(url)
+    rows = payload.get("data", []) if isinstance(payload, dict) else []
+    normalized = []
+    for row in rows[:limit]:
+        normalized.append({
+            "area_code": row.get("Area Code (M49)") or row.get("Area Code"),
+            "area": row.get("Area"),
+            "item_code": row.get("Item Code"),
+            "item": row.get("Item"),
+            "element_code": row.get("Element Code"),
+            "element": row.get("Element"),
+            "year": row.get("Year"),
+            "value": row.get("Value"),
+            "unit": row.get("Unit"),
+            "flag": row.get("Flag"),
+        })
+    return {
+        "source": "FAOSTAT Crops and livestock products (QCL)",
+        "source_url": url,
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "domain": "QCL", "filters": {"area_code": area_code, "item_code": item_code.strip(),
+        "element_code": element_code, "start_year": start_year, "end_year": end_year},
+        "count": len(normalized), "items": normalized,
+        "quality": "OFFICIAL FAOSTAT OBSERVATIONS — CHECK FLAG, UNIT AND AREA BEFORE MODELLING",
+        "licence": "FAO terms and dataset-specific notices apply",
     }
