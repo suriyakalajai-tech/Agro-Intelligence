@@ -3,7 +3,7 @@ import csv, io, os
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from app.algorithms.forecast import run_forecast
 from app.algorithms.market import cluster_markets
@@ -18,6 +18,12 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"] if origins == "*" else or
 def load_markets():
     with DATA.open(newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    # Send visitors who open the API host directly to the actual AGRO web application.
+    return RedirectResponse(url=os.getenv("FRONTEND_URL", "https://agro-intelligence-mfoi.onrender.com"), status_code=307)
 
 @app.get("/health")
 def health():
