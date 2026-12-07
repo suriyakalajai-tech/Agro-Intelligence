@@ -187,6 +187,27 @@ def render_market_pdf(report: dict[str, Any]) -> bytes:
     kt = Table(kdata, colWidths=[48*mm,48*mm,42*mm,45*mm], repeatRows=1)
     kt.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#e9f0eb")),("GRID",(0,0),(-1,-1),.35,colors.HexColor("#d7dfd9")),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("ALIGN",(1,1),(-1,-1),"RIGHT"),("LEFTPADDING",(0,0),(-1,-1),6),("RIGHTPADDING",(0,0),(-1,-1),6),("TOPPADDING",(0,0),(-1,-1),6),("BOTTOMPADDING",(0,0),(-1,-1),6)]))
     story += [kt, Paragraph("Visual analysis", styles["Section"])]
+    if report["visual_analysis"]["supply_demand"]:
+        from reportlab.graphics.shapes import Drawing, String
+        from reportlab.graphics.charts.barcharts import HorizontalBarChart
+        sample = report["visual_analysis"]["supply_demand"][:8]
+        drawing = Drawing(245*mm, 72*mm)
+        chart = HorizontalBarChart()
+        chart.x = 35*mm; chart.y = 8*mm; chart.width = 185*mm; chart.height = 55*mm
+        chart.data = [[x["supply"] for x in sample], [x["demand"] for x in sample]]
+        chart.categoryAxis.categoryNames = [x["market"][:18] for x in sample]
+        chart.categoryAxis.labels.fontName = "Helvetica"
+        chart.categoryAxis.labels.fontSize = 7
+        chart.valueAxis.valueMin = 0
+        chart.valueAxis.labels.fontName = "Helvetica"
+        chart.valueAxis.labels.fontSize = 7
+        chart.bars[0].fillColor = colors.HexColor("#287a52")
+        chart.bars[1].fillColor = colors.HexColor("#c58b45")
+        chart.groupSpacing = 5
+        chart.barSpacing = 2
+        drawing.add(chart)
+        story.append(drawing)
+        story.append(Paragraph("Supply (green) and demand (gold), tonnes. Bar axes start at zero.", styles["Foot"]))
     chartrows = [["Market", "Supply (t)", "Demand (t)"]]
     chartrows += [[x["market"], f'{x["supply"]:,.1f}', f'{x["demand"]:,.1f}'] for x in report["visual_analysis"]["supply_demand"]]
     ct = LongTable(chartrows, colWidths=[75*mm,45*mm,45*mm], repeatRows=1, splitByRow=1)
@@ -202,12 +223,24 @@ def render_market_pdf(report: dict[str, Any]) -> bytes:
     for note in report["footnotes"]:
         story.append(Paragraph("• " + note, styles["Foot"]))
     story.append(Paragraph(f'Source: {report["source"]} | Generated: {report["generated_at"]} ({report["timezone"]}) | Data quality: {report["data_quality"]} | Duplicates removed: {report["validation"]["duplicates_removed"]}', styles["Foot"]))
-    def footer(canvas, document):
-        canvas.saveState()
-        canvas.setFont("Helvetica", 8)
-        canvas.setFillColor(colors.HexColor("#68746c"))
-        canvas.drawString(14*mm, 9*mm, report["confidentiality"])
-        canvas.drawRightString(page[0]-14*mm, 9*mm, f"Page {document.page}")
-        canvas.restoreState()
-    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    class NumberedCanvas(__import__("reportlab.pdfgen.canvas", fromlist=["Canvas"]).Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._saved_page_states = []
+        def showPage(self):
+            self._saved_page_states.append(dict(self.__dict__))
+            self._startPage()
+        def save(self):
+            total = len(self._saved_page_states)
+            for state in self._saved_page_states:
+                self.__dict__.update(state)
+                self.saveState()
+                self.setFont("Helvetica", 8)
+                self.setFillColor(colors.HexColor("#68746c"))
+                self.drawString(14*mm, 9*mm, report["confidentiality"])
+                self.drawRightString(page[0]-14*mm, 9*mm, f"Page {self._pageNumber} of {total}")
+                self.restoreState()
+                super().showPage()
+            super().save()
+    doc.build(story, canvasmaker=NumberedCanvas)
     return buffer.getvalue()
