@@ -64,8 +64,25 @@ function App(){
  const surplus=markets.reduce((s,m)=>s+Math.max(0,m.supply_tonnes-m.demand_tonnes),0)
  const shortage=markets.reduce((s,m)=>s+Math.max(0,m.demand_tonnes-m.supply_tonnes),0)
  const countries=[...new Set(markets.map(m=>m.country))].sort()
- const runClusters=async()=>{try{const r=await fetch(API+'/api/clusters?mode='+clusterMode);if(!r.ok)throw Error();const d=await r.json();setClusterInfo(d.items)}catch{setClusterInfo(markets.map((m,i)=>({...m,cluster:Math.floor(i/4),status:m.supply_tonnes>=m.demand_tonnes?'Surplus':'Shortage'})))}}
- const runRoute=async()=>{try{const r=await fetch(API+'/api/route',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source,target,weight})});if(!r.ok)throw Error();setRouteResult(await r.json())}catch{setRouteResult({path:[source,target],distance_km:Math.round(Math.abs(source.length-target.length)*140+320),estimated_hours:8.5,optimization:weight,status:'Demo fallback — illustrative only'})}}
+ const runClusters=async()=>{try{const r=await fetch(API+'/api/clusters?mode='+clusterMode);if(!r.ok)throw Error();const d=await r.json();setClusterInfo(d.items)}catch{
+   const cols=clusterMode==='market'?['latitude','longitude','supply_tonnes','demand_tonnes','price_usd_tonne']:['latitude','longitude'];
+   const matrix=markets.map(m=>cols.map(k=>Number(m[k])));
+   const scaled=matrix[0].map((_,j)=>{const vals=matrix.map(r=>r[j]);const mean=vals.reduce((a,b)=>a+b,0)/vals.length;const sd=Math.sqrt(vals.reduce((a,b)=>a+(b-mean)**2,0)/vals.length)||1;return vals.map(v=>(v-mean)/sd)});
+   const points=matrix.map((_,i)=>cols.map((__,j)=>clusterMode==='geographic'?matrix[i][j]/20:scaled[j][i]));
+   const labels=Array(markets.length).fill(null),eps=clusterMode==='geographic'?.9:1.35,minPts=2;let cluster=0;
+   const neighbors=i=>points.map((p,j)=>({j,d:Math.sqrt(p.reduce((s,v,k)=>s+(v-points[i][k])**2,0))})).filter(x=>x.d<=eps).map(x=>x.j);
+   for(let i=0;i<points.length;i++){if(labels[i]!==null)continue;const near=neighbors(i);if(near.length<minPts){labels[i]=-1;continue;}labels[i]=cluster;const queue=[...near];for(let q=0;q<queue.length;q++){const j=queue[q];if(labels[j]===-1)labels[j]=cluster;if(labels[j]!==null)continue;labels[j]=cluster;const more=neighbors(j);if(more.length>=minPts)queue.push(...more.filter(x=>!queue.includes(x)));}cluster++;}
+   setClusterInfo(markets.map((m,i)=>({...m,cluster:labels[i],status:m.supply_tonnes>=m.demand_tonnes?'Surplus':'Shortage'})));
+ }}
+ const runRoute=async()=>{try{const r=await fetch(API+'/api/route',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source,target,weight})});if(!r.ok)throw Error();setRouteResult(await r.json())}catch{
+   const edges=[['Chennai','Bengaluru',350,6],['Chennai','Hyderabad',625,11],['Bengaluru','Hyderabad',570,10],['Hyderabad','Mumbai',710,13],['Mumbai','Delhi',1150,20],['Delhi','Kolkata',1300,23],['Chennai','Kolkata',1660,29],['Chennai','Singapore',2900,52],['Singapore','Bangkok',1430,26]];
+   const graph={};routeNodes.forEach(n=>graph[n]=[]);edges.forEach(([a,b,km,h])=>{const w=weight==='distance'?km:weight==='time'?h:km*.82;graph[a].push([b,w,km,h]);graph[b].push([a,w,km,h]);});
+   const dist={},prev={},unvisited=new Set(routeNodes);routeNodes.forEach(n=>dist[n]=Infinity);dist[source]=0;
+   while(unvisited.size){let u=null;for(const n of unvisited)if(u===null||dist[n]<dist[u])u=n;if(u===null||dist[u]===Infinity||u===target)break;unvisited.delete(u);for(const [v,w] of graph[u])if(unvisited.has(v)&&dist[u]+w<dist[v]){dist[v]=dist[u]+w;prev[v]=u;}}
+   const path=[];let cur=target;if(source===target)path.push(source);else if(prev[cur]||cur===source){while(cur){path.unshift(cur);if(cur===source)break;cur=prev[cur];}}
+   const legs=[];for(let i=0;i<path.length-1;i++){const e=graph[path[i]].find(x=>x[0]===path[i+1]);legs.push({from:path[i],to:path[i+1],distance_km:e[2],hours:e[3]});}
+   setRouteResult({path,legs,distance_km:legs.reduce((s,x)=>s+x.distance_km,0),estimated_hours:legs.reduce((s,x)=>s+x.hours,0),optimization:weight,status:'Local Dijkstra calculation on illustrative network'});
+ }}
  const exportCsv=()=>{const headers=Object.keys(markets[0]).join(',');const rows=markets.map(m=>Object.values(m).join(',')).join('\n');const blob=new Blob([headers+'\n'+rows],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='agro-market-demo-data.csv';a.click();URL.revokeObjectURL(a.href);setNotice('CSV export prepared')}
  const forecastChart=forecast?.history?.length?[...forecast.history.map(x=>({period:x.period,actual:x.value})),...forecast.forecast.map(x=>({period:x.period,forecast:x.value}))]:fallbackForecast(crop)
  const chartMarket=markets.slice(0,8).map(m=>({name:m.city,supply:m.supply_tonnes/1000,demand:m.demand_tonnes/1000}))
