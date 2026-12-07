@@ -9,6 +9,7 @@ from app.algorithms.forecast import run_forecast
 from app.algorithms.market import cluster_markets
 from app.algorithms.routes import shortest_route, NODES
 from app.reporting import DataValidationError, build_market_report, parse_market_csv, render_market_pdf
+from app.data_sources import DATA_SOURCES, world_bank_indicator, historical_weather
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "markets.csv"
@@ -98,6 +99,38 @@ def route(req: RouteRequest):
 @app.get("/api/route/nodes")
 def route_nodes():
     return {"nodes":[{"name":n,"latitude":p[0],"longitude":p[1]} for n,p in NODES.items()]}
+
+
+@app.get("/api/data/sources")
+def data_sources():
+    """Catalogue of public datasets, access requirements, coverage and licence notes."""
+    return {"items": DATA_SOURCES, "count": len(DATA_SOURCES),
+            "policy": "Provider data is kept separate from illustrative demo records until normalized and validated."}
+
+
+@app.get("/api/data/world-bank/{indicator}")
+def world_bank_data(indicator: str, country: str = "all",
+                    start_year: int = Query(2000, ge=1960),
+                    end_year: int = Query(2026, ge=1960)):
+    try:
+        return world_bank_indicator(indicator, country=country,
+                                    start_year=start_year, end_year=end_year)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"World Bank data provider unavailable: {exc}")
+
+
+@app.get("/api/data/weather")
+def weather_data(latitude: float = Query(..., ge=-90, le=90),
+                 longitude: float = Query(..., ge=-180, le=180),
+                 start_date: str = Query(...), end_date: str = Query(...)):
+    try:
+        return historical_weather(latitude, longitude, start_date, end_date)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Historical weather provider unavailable: {exc}")
 
 
 @app.post("/api/data/validate")
