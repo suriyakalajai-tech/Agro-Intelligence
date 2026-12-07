@@ -1,6 +1,6 @@
 import unittest
 from datetime import date, timedelta
-from app.data_sources import DATA_SOURCES, world_bank_indicator, historical_weather, nasa_power_daily
+from app.data_sources import DATA_SOURCES, world_bank_indicator, historical_weather, nasa_power_daily, faostat_crop_production
 from unittest.mock import patch
 
 
@@ -43,6 +43,20 @@ class PublicDataAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             nasa_power_daily(0, 0, "2020-01-01", "2020-01-02", "UNKNOWN")
 
+    @patch("app.data_sources._get_json")
+    def test_faostat_production_normalizes_records(self, mocked):
+        mocked.return_value = {"data": [{
+            "Area Code (M49)": "356", "Area": "India", "Item Code": "27",
+            "Item": "Rice", "Element Code": "5510", "Element": "Production",
+            "Year": "2020", "Value": 120000, "Unit": "t", "Flag": "A"
+        }]}
+        result = faostat_crop_production("356", "27", start_year=2018, end_year=2022)
+        self.assertEqual(result["items"][0]["area"], "India")
+        self.assertEqual(result["items"][0]["value"], 120000)
+
+    def test_faostat_rejects_non_numeric_codes(self):
+        with self.assertRaises(ValueError):
+            faostat_crop_production("India", "rice")
 
 if __name__ == "__main__":
     unittest.main()
