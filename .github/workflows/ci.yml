@@ -26,4 +26,4 @@ jobs:
           python-version: "3.11"
       - run: python -m compileall -q backend/app
       - run: pip install -r backend/requirements.txt
-      - run: python -m unittest discover -s backend/tests -v
+      - run: cd backend && python -m unittest discover -s tests -v
