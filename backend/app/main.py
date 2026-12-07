@@ -1,0 +1,75 @@
+from __future__ import annotations
+import csv, io, os
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from app.algorithms.forecast import run_forecast
+from app.algorithms.market import cluster_markets
+from app.algorithms.routes import shortest_route, NODES
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "data" / "markets.csv"
+app = FastAPI(title="AGRO Intelligence API", version="1.0.0", description="Agricultural forecast, market clustering and route demonstration API")
+origins = os.getenv("CORS_ORIGINS", "*")
+app.add_middleware(CORSMiddleware, allow_origins=["*"] if origins == "*" else origins.split(","), allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
+
+def load_markets():
+    with DATA.open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+@app.get("/health")
+def health():
+    return {"status":"ok","service":"AGRO Intelligence API"}
+
+@app.get("/api/overview")
+def overview():
+    rows=load_markets()
+    surplus=sum(max(0,float(r["supply_tonnes"])-float(r["demand_tonnes"])) for r in rows)
+    shortage=sum(max(0,float(r["demand_tonnes"])-float(r["supply_tonnes"])) for r in rows)
+    return {"markets":len(rows),"countries":len(set(r["country"] for r in rows)),"crops":len(set(r["crop"] for r in rows)),"surplus_tonnes":round(surplus),"shortage_tonnes":round(shortage),"quality":"DEMO DATA"}
+
+@app.get("/api/markets")
+def markets(crop: str | None = None, country: str | None = None):
+    rows=load_markets()
+    if crop: rows=[r for r in rows if r["crop"].lower()==crop.lower()]
+    if country: rows=[r for r in rows if r["country"].lower()==country.lower()]
+    for r in rows:
+        for k in ("latitude","longitude","supply_tonnes","demand_tonnes","price_usd_tonne"): r[k]=float(r[k])
+    return {"items":rows,"quality":"DEMO DATA","count":len(rows)}
+
+@app.get("/api/forecast")
+def forecast(crop: str = "Rice", horizon: int = Query(6,ge=1,le=12)):
+    try: return run_forecast(crop,horizon)
+    except Exception as exc: raise HTTPException(500, f"Forecast failed: {exc}")
+
+@app.get("/api/clusters")
+def clusters(mode: str = "geographic", eps: float = Query(.9,gt=0,le=5), min_samples: int = Query(2,ge=2,le=10)):
+    if mode not in ("geographic","market"): raise HTTPException(400,"mode must be geographic or market")
+    rows=load_markets()
+    for r in rows:
+        for k in ("latitude","longitude","supply_tonnes","demand_tonnes","price_usd_tonne"): r[k]=float(r[k])
+    return {"items":cluster_markets(rows,mode,eps,min_samples),"mode":mode,"quality":"DEMO DATA"}
+
+class RouteRequest(BaseModel):
+    source: str
+    target: str
+    weight: str = Field(default="distance", pattern="^(distance|time|cost)$")
+
+@app.post("/api/route")
+def route(req: RouteRequest):
+    try: return shortest_route(req.source,req.target,req.weight)
+    except ValueError as exc: raise HTTPException(400,str(exc))
+
+@app.get("/api/route/nodes")
+def route_nodes():
+    return {"nodes":[{"name":n,"latitude":p[0],"longitude":p[1]} for n,p in NODES.items()]}
+
+@app.get("/api/export/markets.csv")
+def export_markets():
+    output=io.StringIO()
+    rows=load_markets()
+    writer=csv.DictWriter(output,fieldnames=rows[0].keys()); writer.writeheader(); writer.writerows(rows)
+    output.seek(0)
+    return StreamingResponse(iter([output.getvalue()]),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=agro-demo-markets.csv"})
