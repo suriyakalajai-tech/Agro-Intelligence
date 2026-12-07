@@ -1,7 +1,7 @@
 from __future__ import annotations
 import csv, io, os
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, RedirectResponse
 from pydantic import BaseModel, Field
@@ -75,7 +75,7 @@ def route_nodes():
 
 
 @app.post("/api/data/validate")
-async def validate_uploaded_data(request):
+async def validate_uploaded_data(request: Request):
     raw = await request.body()
     try:
         result = parse_market_csv(raw)
