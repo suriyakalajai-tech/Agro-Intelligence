@@ -206,7 +206,7 @@ def nasa_power_daily(latitude: float, longitude: float, start_date: str, end_dat
     }
 
 
-def faostat_crop_production(area_code: str = "5000", item_code: str = " rice ", *,
+def faostat_crop_production(area_code: str = "5000", item_code: str = "27", *,
                             start_year: int = 2000, end_year: int | None = None,
                             element_code: str = "5510", limit: int = 1000) -> dict:
     """Fetch FAOSTAT QCL crop production observations using its public API.
