@@ -98,6 +98,14 @@ def build_market_report(records: list[dict[str, Any]], *, start_date: str | None
         raise DataValidationError(checked["errors"])
     rows = checked["records"]
     filters = filters or {}
+    for label, value in (("start_date", start_date), ("end_date", end_date)):
+        if value:
+            try:
+                datetime.strptime(value, DATE_FORMAT)
+            except ValueError as exc:
+                raise DataValidationError([f"{label} must use DD-MMM-YYYY, for example 07-Dec-2026."]) from exc
+    if start_date and end_date and datetime.strptime(start_date, DATE_FORMAT) > datetime.strptime(end_date, DATE_FORMAT):
+        raise DataValidationError(["start_date must not be later than end_date."])
     now = datetime.now(ZoneInfo("Asia/Kolkata"))
     supply = sum(r["supply_tonnes"] for r in rows)
     demand = sum(r["demand_tonnes"] for r in rows)
