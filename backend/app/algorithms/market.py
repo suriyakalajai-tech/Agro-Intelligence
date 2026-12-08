@@ -1,9 +1,9 @@
 from __future__ import annotations
-import pandas as pd
-from sklearn.cluster import DBSCAN
-from sklearn.preprocessing import StandardScaler
 
 def cluster_markets(records: list[dict], mode: str = "geographic", eps: float = .9, min_samples: int = 2):
+    import pandas as pd
+    from sklearn.cluster import DBSCAN
+    from sklearn.preprocessing import StandardScaler
     frame = pd.DataFrame(records)
     if frame.empty:
         return []
