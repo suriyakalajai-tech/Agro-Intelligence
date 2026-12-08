@@ -1,9 +1,9 @@
 from __future__ import annotations
-import numpy as np
-import pandas as pd
-from xgboost import XGBRegressor
 
 def run_forecast(crop: str = "Rice", horizon: int = 6):
+    import numpy as np
+    import pandas as pd
+    from xgboost import XGBRegressor
     # Deterministic synthetic monthly series for a reproducible UI demonstration.
     rng = np.random.default_rng(23)
     n = 48
@@ -39,6 +39,9 @@ def run_forecast(crop: str = "Rice", horizon: int = 6):
 
 
 def run_forecast_from_records(records: list[dict], horizon: int = 5):
+    import numpy as np
+    import pandas as pd
+    from xgboost import XGBRegressor
     """Train/evaluate XGBoost on annual FAOSTAT observations, never synthetic fallback."""
     if not 1 <= horizon <= 10:
         raise ValueError("horizon must be between 1 and 10.")
@@ -95,6 +98,7 @@ def run_forecast_from_records(records: list[dict], horizon: int = 5):
 
 
 def run_lstm_forecast_from_records(records: list[dict], horizon: int = 5):
+    import numpy as np
     """Small NumPy LSTM trained on annual observations; no TensorFlow/PyTorch dependency."""
     if not 1 <= horizon <= 10:
         raise ValueError("horizon must be between 1 and 10.")
