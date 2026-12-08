@@ -197,7 +197,7 @@ def market_report(payload: dict | None = None):
 @app.post("/api/reports/markets.pdf")
 def market_report_pdf(payload: dict | None = None):
     payload = payload or {}
-    rows = load_markets()
+    rows = payload.get("records") if isinstance(payload.get("records"), list) else load_markets()
     try:
         report = build_market_report(rows, start_date=payload.get("start_date"),
             end_date=payload.get("end_date"), filters=payload.get("filters", {}),
