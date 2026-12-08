@@ -68,6 +68,12 @@ def validate_market_records(records: list[dict[str, Any]]) -> dict[str, Any]:
         if not (-90 <= row["latitude"] <= 90 and -180 <= row["longitude"] <= 180):
             errors.append(f"Row {index}: latitude/longitude are outside valid geographic bounds.")
             continue
+        if any(row[field] < 0 for field in ("supply_tonnes", "demand_tonnes", "price_usd_tonne")):
+            errors.append(f"Row {index}: supply, demand and price cannot be negative.")
+            continue
+        if row["market_id"] == "Not Specified":
+            errors.append(f"Row {index}: market_id is required.")
+            continue
         normalized.append(row)
     if duplicate_count:
         warnings.append(f"Removed {duplicate_count} duplicate rows using market_id.")
@@ -98,6 +104,10 @@ def build_market_report(records: list[dict[str, Any]], *, start_date: str | None
         raise DataValidationError(checked["errors"])
     rows = checked["records"]
     filters = filters or {}
+    for field in ("country", "region", "city", "crop", "market_id"):
+        selected = filters.get(field)
+        if selected:
+            rows = [row for row in rows if str(row[field]).casefold() == str(selected).casefold()]
     for label, value in (("start_date", start_date), ("end_date", end_date)):
         if value:
             try:
