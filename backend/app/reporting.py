@@ -137,7 +137,7 @@ def build_market_report(records: list[dict[str, Any]], *, start_date: str | None
         "filters": filters, "confidentiality": confidentiality, "status": status,
         "generated_at": now.isoformat(), "timezone": "Asia/Kolkata (IST)",
         "source": source, "data_quality": "DEMO / ILLUSTRATIVE" if source.lower().find("demo") >= 0 or source.lower().find("bundled") >= 0 else "USER-SUPPLIED — VALIDATED",
-        "validation": {"rows_accepted": checked["row_count"], "duplicates_removed": checked["duplicate_count"], "warnings": checked["warnings"]},
+        "validation": {"rows_accepted": len(rows), "duplicates_removed": checked["duplicate_count"], "warnings": checked["warnings"]},
         "executive_summary": summary,
         "kpis": [
             {"label": "Markets", "value": len(rows), "unit": "records", "comparison": "N/A", "target_status": "Not configured"},
