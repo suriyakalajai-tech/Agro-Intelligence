@@ -186,7 +186,7 @@ def market_report(payload: dict | None = None):
     try:
         report = build_market_report(rows, start_date=payload.get("start_date"),
             end_date=payload.get("end_date"), filters=payload.get("filters", {}),
-            source="Bundled illustrative demo dataset", status=payload.get("status", "DRAFT"),
+            source=payload.get("source", "Bundled illustrative demo dataset"), status=payload.get("status", "DRAFT"),
             organization=payload.get("organization", "AGRO Intelligence"),
             confidentiality=payload.get("confidentiality", "INTERNAL USE ONLY"))
         return report
@@ -201,7 +201,7 @@ def market_report_pdf(payload: dict | None = None):
     try:
         report = build_market_report(rows, start_date=payload.get("start_date"),
             end_date=payload.get("end_date"), filters=payload.get("filters", {}),
-            source="Bundled illustrative demo dataset", status=payload.get("status", "DRAFT"),
+            source=payload.get("source", "Bundled illustrative demo dataset"), status=payload.get("status", "DRAFT"),
             organization=payload.get("organization", "AGRO Intelligence"),
             confidentiality=payload.get("confidentiality", "INTERNAL USE ONLY"))
         pdf = render_market_pdf(report)
