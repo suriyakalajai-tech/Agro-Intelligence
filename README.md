@@ -1,17 +1,45 @@
-# AGRO Intelligence
+# AGRO Intelligence — Faculty Demonstration Release
 
-A global agricultural intelligence workspace combining agricultural forecasting, market clustering, trade-route optimization and data exploration.
+A browser-based agricultural intelligence demonstration that connects three project modules:
 
-## Product interface
-The React application uses a responsive top navigation, clickable AGRO home logo, global market search, light/dark themes, keyboard focus states, responsive chart and map layouts, and a consistent design token system. The global map uses OpenStreetMap tiles and labels the bundled market records as demonstration data.
+1. **Agricultural forecasting** — XGBoost and a compact NumPy LSTM, trained and evaluated on a deterministic generated annual series for repeatable classroom demonstrations.
+2. **Market intelligence** — DBSCAN clustering using geographic proximity or standardized market attributes, plus supply-surplus and demand-shortage analysis.
+3. **Trade optimization** — Dijkstra shortest-path calculation over an explicitly illustrative transport graph.
 
-## Core modules
-- **Forecasting:** XGBoost regression API with chronological holdout metrics. The bundled training series is synthetic and is not a real market forecast.
-- **Market intelligence:** DBSCAN clustering of geographic proximity or standardized market attributes.
-- **Trade optimization:** Dijkstra shortest path across a small illustrative graph. Distance, time and indicative-cost weights are demonstration assumptions.
-- **Data explorer:** Search and filter the bundled market records and export them as CSV.
-- **Reports:** Module summaries and methodology notes.
-- **Settings:** Display theme and data/API status.
+The Reports workspace includes an integrated workflow runner that executes market clustering, supply-gap analysis, route optimization and a profitability estimate in one action.
+
+## Demonstration data policy
+
+This release is optimized for a reliable faculty demonstration and does not depend on external data-provider availability for its core features. Bundled market records and generated forecast/sample catalogue series are **demonstration data**, not official FAOSTAT, World Bank, market-price or logistics observations. Generated forecast metrics demonstrate the modelling pipeline and must not be described as real-world predictive accuracy.
+
+Live no-key data adapters remain available as optional experiments:
+- World Bank indicator API
+- Open-Meteo historical weather
+- NASA POWER daily agroclimatology
+- Legacy FAOSTAT QCL adapter (provider availability may change)
+
+A provider outage does not prevent the main demo workflow from running.
+
+## Main features
+
+- Responsive global market map with selectable market details and supply/shortage signals.
+- Overview KPIs and supply-versus-demand chart.
+- XGBoost and LSTM demonstration forecasts with chronological holdout MAE/RMSE.
+- DBSCAN clustering by geography or market attributes.
+- Dijkstra route calculation by distance, time or indicative cost.
+- Profitability calculator using editable quantity, price and cost assumptions.
+- Integrated end-to-end analysis runner.
+- CSV validation, duplicate detection, geographic validation, import into the active browser workspace, CSV export and reset-to-demo action.
+- PDF market report generated from the active dataset, including executive summary, KPIs, chart, detail rows, data-quality labels and audit notes.
+- Light/dark theme and responsive navigation.
+
+## Dataset import behaviour
+
+Upload a UTF-8 CSV containing these required columns:
+
+`market_id,country,region,city,crop,latitude,longitude,supply_tonnes,demand_tonnes,price_usd_tonne`
+
+A successful import replaces the active dataset in the current browser workspace and is saved in that browser's local storage. It is not a shared server database and does not sync between devices. Use **Reset demo dataset** to restore the bundled 16-market sample.
 
 ## Run locally
 
@@ -31,30 +59,34 @@ npm install
 npm run dev
 ```
 
-Set `VITE_API_URL=http://127.0.0.1:8000` in `frontend/.env` for local API access. The UI includes clearly labelled demo fallbacks if the API is unavailable.
+Set `VITE_API_URL=http://127.0.0.1:8000` in `frontend/.env` for local API access.
 
-## Data integrity and current limitations
-The bundled 16-market dataset is illustrative, not a live feed or verified market quote. Forecasts and validation metrics are trained on generated data. The route graph is a small demonstration network, not an operational transport network. Do not use these outputs for procurement, financial, safety or logistics decisions.
+## Key API routes
 
-A production-grade release still requires sourced and licensed historical crop datasets, data ingestion and validation, persistent storage, real XGBoost/LSTM training and evaluation, expanded geospatial market coverage, a validated multimodal transport graph, profitability calculations, downloadable PDF reporting, authentication if multi-user access is required, and end-to-end testing.
+| Route | Purpose |
+|---|---|
+| `GET /health` | Backend health |
+| `GET /api/overview` | Market overview |
+| `GET /api/markets` | Bundled market records |
+| `GET /api/demo/forecast?crop=Rice&model=xgboost` | Reproducible XGBoost/LSTM demo forecast |
+| `POST /api/clusters/analyze` | DBSCAN on active supplied records |
+| `POST /api/route` | Dijkstra route |
+| `POST /api/profitability` | Revenue, costs, profit and margin |
+| `POST /api/workflow/integrated-analysis` | Combined clustering, supply gaps, route and profitability |
+| `POST /api/data/validate` | Validate and normalize CSV records |
+| `POST /api/reports/markets.pdf` | Downloadable PDF report for submitted records |
+| `GET /api/demo/data/population` | Deterministic sample population series |
+| `GET /api/demo/data/production` | Deterministic sample production series |
 
-Each imported dataset should retain source, retrieval date, geographic coverage, unit, currency, licence and quality metadata. Never relabel synthetic records as live or verified.
+## Quality and scope notes
+
+- The route graph is a compact teaching graph with a small set of named nodes. Distance/time/cost values are illustrative and are not live route or shipping estimates.
+- Profitability is arithmetic over user-entered assumptions, not a verified quotation or financial recommendation.
+- Browser-local dataset persistence is not a multi-user database.
+- External map tiles require internet access; algorithm outputs and bundled sample data do not depend on live provider feeds.
+- No credentials or API keys are required for the core faculty demonstration.
+- Do not use this prototype for procurement, commercial forecasting, safety or operational logistics decisions.
 
 ## Deploy
-Use the included `render.yaml` Blueprint to create a FastAPI web service and Vite static site on Render. The API health endpoint is `/health`.
 
-
-## Open-data catalogue and no-key provider APIs
-
-The backend exposes:
-- `GET /api/data/sources` — catalogue of source coverage, access requirements, source links, licence notes and implementation status.
-- `GET /api/data/world-bank/{indicator}?country=all&start_year=2015&end_year=2024` — public World Bank indicator observations without an API key.
-- `GET /api/data/weather?latitude=13.08&longitude=80.27&start_date=2020-01-01&end_date=2020-12-31` — Open-Meteo historical daily mean temperature and precipitation for a coordinate and date range.
-
-Provider responses include retrieval/source metadata and quality warnings. They are not merged into the illustrative market dataset automatically. The catalogue also records FAOSTAT, NASA POWER, USDA PSD, UN Comtrade, OpenStreetMap and AGMARKNET, but a catalogue entry does not mean that a full ingestion adapter has been implemented.
-
-## Free-hosting and access constraints
-
-The initial design avoids API keys wherever practical. World Bank and Open-Meteo adapters are implemented as public no-key reads. USDA PSD, some UN Comtrade use cases and some government datasets can require registration, credentials or rate-limited access; those are not silently represented as no-key integrations.
-
-Render free web services have ephemeral local filesystems and limited resources. The current app does not yet have durable multi-user database persistence or automated scheduled bulk ingestion. A persistent database or durable storage provider may require a separate account and may exceed a strict zero-cost hosting target. No credentials should be committed to this repository.
+The included Render Blueprint defines the FastAPI backend and Vite frontend. The API health endpoint is `/health`. After a GitHub push, confirm that Render has deployed the matching latest commit before presenting the public URL.
