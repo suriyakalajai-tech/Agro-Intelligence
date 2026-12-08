@@ -52,6 +52,38 @@ def forecast(crop: str = "Rice", horizon: int = Query(6,ge=1,le=12)):
     try: return run_forecast(crop,horizon)
     except Exception as exc: raise HTTPException(500, f"Forecast failed: {exc}")
 
+class ClusterAnalysisRequest(BaseModel):
+    markets: list[dict] = Field(min_length=2, max_length=500)
+    mode: str = Field(default="geographic", pattern="^(geographic|market)$")
+    eps: float = Field(default=0.9, gt=0, le=5)
+    min_samples: int = Field(default=2, ge=2, le=10)
+
+
+@app.post("/api/clusters/analyze")
+def analyze_uploaded_markets(req: ClusterAnalysisRequest):
+    required = {"market_id", "latitude", "longitude", "supply_tonnes", "demand_tonnes", "price_usd_tonne"}
+    normalized = []
+    try:
+        for item in req.markets:
+            missing = required - set(item)
+            if missing:
+                raise ValueError("Missing market fields: " + ", ".join(sorted(missing)))
+            row = dict(item)
+            for key in ("latitude", "longitude", "supply_tonnes", "demand_tonnes", "price_usd_tonne"):
+                row[key] = float(row[key])
+                if not __import__("math").isfinite(row[key]):
+                    raise ValueError(f"{key} must be finite.")
+            if not -90 <= row["latitude"] <= 90 or not -180 <= row["longitude"] <= 180:
+                raise ValueError("Coordinates are outside geographic bounds.")
+            if any(row[k] < 0 for k in ("supply_tonnes", "demand_tonnes", "price_usd_tonne")):
+                raise ValueError("Supply, demand and price cannot be negative.")
+            normalized.append(row)
+        return {"items": cluster_markets(normalized, req.mode, req.eps, req.min_samples),
+                "mode": req.mode, "quality": "CURRENT WORKSPACE DATA — DEMONSTRATION OR USER-IMPORTED"}
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc))
+
+
 @app.get("/api/clusters")
 def clusters(mode: str = "geographic", eps: float = Query(.9,gt=0,le=5), min_samples: int = Query(2,ge=2,le=10)):
     if mode not in ("geographic","market"): raise HTTPException(400,"mode must be geographic or market")
@@ -143,13 +175,14 @@ async def validate_uploaded_data(request: Request):
     return {"valid": not result["errors"], "row_count": result["row_count"],
             "duplicate_count": result["duplicate_count"], "warnings": result["warnings"],
             "errors": result["errors"], "preview": result["records"][:10],
-            "quality": "USER-SUPPLIED — VALIDATED"}
+            "records": result["records"],
+            "quality": "USER-SUPPLIED — VALIDATED; import applies to this browser workspace only"}
 
 
 @app.post("/api/reports/markets")
 def market_report(payload: dict | None = None):
     payload = payload or {}
-    rows = load_markets()
+    rows = payload.get("records") if isinstance(payload.get("records"), list) else load_markets()
     try:
         report = build_market_report(rows, start_date=payload.get("start_date"),
             end_date=payload.get("end_date"), filters=payload.get("filters", {}),
@@ -214,6 +247,64 @@ def faostat_production_data(area_code: str = Query("5000"),
         raise HTTPException(422, str(exc))
     except Exception as exc:
         raise HTTPException(502, f"FAOSTAT provider unavailable: {exc}")
+
+
+
+@app.get("/api/demo/forecast")
+def demo_forecast(crop: str = "Rice", model: str = "xgboost",
+                  horizon: int = Query(5, ge=1, le=10)):
+    """Reproducible model demonstration using explicitly generated annual sample observations."""
+    if crop not in ("Rice", "Wheat", "Maize"):
+        raise HTTPException(422, "crop must be Rice, Wheat or Maize")
+    if model not in ("xgboost", "lstm"):
+        raise HTTPException(422, "model must be xgboost or lstm")
+    base = {"Rice": 480000000, "Wheat": 760000000, "Maize": 1100000000}[crop]
+    factor = {"Rice": 1.0, "Wheat": 1.6, "Maize": 2.2}[crop]
+    records = []
+    for index, year in enumerate(range(2000, 2025)):
+        value = base * (1 + 0.018 * index + 0.025 * __import__("math").sin(index * 0.72)
+                        + 0.008 * __import__("math").cos(index * 0.31)) * factor
+        records.append({"year": year, "value": round(value, 2), "unit": "tonnes"})
+    try:
+        result = (run_lstm_forecast_from_records(records, horizon) if model == "lstm"
+                  else run_forecast_from_records(records, horizon))
+        result["crop"] = crop
+        result["quality"] = "DEMONSTRATION DATA — GENERATED OBSERVATIONS; NOT OFFICIAL FAOSTAT DATA"
+        result["source"] = "Deterministic AGRO demonstration dataset"
+        result["note"] = ("This run demonstrates the " + result["model"] +
+                          " pipeline using generated annual observations. Metrics are for demonstration only.")
+        result["limitations"] = "Generated sample history is not a real-world crop production series or official forecast."
+        return result
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get("/api/demo/data/population")
+def demo_population_data():
+    countries = [
+        ("India", 1320000000), ("China", 1370000000), ("United States", 320000000),
+        ("Brazil", 205000000), ("Indonesia", 258000000), ("Nigeria", 181000000),
+    ]
+    items = [{"country": name, "year": year,
+              "value": round(base * (1 + 0.012 * (year - 2015)), 0)}
+             for name, base in countries for year in range(2015, 2025)]
+    return {"source": "AGRO generated demonstration population series", "items": items,
+            "count": len(items), "quality": "DEMO ONLY — NOT WORLD BANK OBSERVATIONS",
+            "unit": "people", "retrieved_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
+
+
+@app.get("/api/demo/data/production")
+def demo_production_data(crop: str = "Rice"):
+    if crop not in ("Rice", "Wheat", "Maize"):
+        raise HTTPException(422, "crop must be Rice, Wheat or Maize")
+    base = {"Rice": 480000000, "Wheat": 760000000, "Maize": 1100000000}[crop]
+    items = [{"year": year, "crop": crop,
+              "value": round(base * (1 + .018 * (year - 2000)
+                         + .025 * __import__("math").sin((year - 2000) * .72)), 2),
+              "unit": "tonnes"} for year in range(2000, 2025)]
+    return {"source": "AGRO generated demonstration production series", "items": items,
+            "count": len(items), "quality": "DEMO ONLY — NOT FAOSTAT OBSERVATIONS",
+            "retrieved_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
 
 
 @app.get("/api/forecast/faostat")
